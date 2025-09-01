@@ -3805,6 +3805,35 @@ class TestFeatureBasicRecording(unittest.TestCase):
         assert_near_equal(design_vars, case.get_design_vars(), 1e-1)
         assert_near_equal(constraints, case.get_constraints(), 1e-1)
 
+    def test_casereader_nd_array_constraint(self):
+        prob = ParaboloidProblem() 
+
+        ivc = prob.model.add_subsystem("ivc", om.IndepVarComp())
+        ivc.add_output("array_output", np.ones((10, 3)))
+        prob.model.add_constraint("ivc.array_output", lower=0.0, indices=om.slicer[:, 1])
+
+        recorder = om.SqliteRecorder("cases.sqlite", record_viewer_data=False)
+
+        prob.add_recorder(recorder)
+        prob.recording_options['includes'] = ['*']
+        prob.recording_options['record_desvars'] = True
+        prob.recording_options['record_constraints'] = True
+        prob.recording_options['record_derivatives'] = True
+        prob.recording_options['record_objectives'] = True
+
+
+        prob.setup()
+        prob.final_setup()  # Conclude setup but don't run model.
+        prob.run_model()
+        prob.record("case")
+        prob.cleanup()
+
+        cr = om.CaseReader(prob.get_outputs_dir() / "cases.sqlite")
+        case = cr.get_case(cr.list_cases(out_stream=None)[-1]) 
+
+        # test that sliced constraints are read correctly
+        cons = case.get_constraints(use_indices=True)
+
 
 if __name__ == "__main__":
     unittest.main()
